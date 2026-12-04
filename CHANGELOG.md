@@ -4,6 +4,12 @@ All notable changes to this plugin are documented here. Format: [Keep a Changelo
 
 ## [Unreleased]
 
+### Added
+- Filter `faq_schema_block/schema` (`$schema, $post`): return null to suppress the FAQPage JSON-LD when an SEO plugin owns it, or edit it. Checked in `tests/check.php` (#1).
+
+### Fixed
+- Questions no longer point `isPartOf`/`mainEntityOfPage` at `#webpage`/`#product` nodes that nothing on the page emits (validator errors on product pages, where `#product` is a ProductGroup). The FAQPage carries its own `@id` and `url` instead (#1).
+
 ## [1.1.1] - 2026-11-19
 
 ### Security

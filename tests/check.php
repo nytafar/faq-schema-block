@@ -1,7 +1,8 @@
 <?php
 /**
  * Runnable check: the FAQPage JSON-LD must not let answer text close its <script> tag, it appears only on posts
- * that carry the FAQ variation, and the editor assets load only in post editors (loading Track 5/6).
+ * that carry the FAQ variation, it references no @id it doesn't emit, the faq_schema_block/schema filter can
+ * suppress or edit it, and the editor assets load only in post editors (loading Track 5/6).
  *
  *   sudo -u <siteuser> wp --path=<docroot> eval-file wp-content/plugins/faq-schema-block/tests/check.php
  *
@@ -45,6 +46,38 @@ if ( ! is_array( $data ) || false === strpos( (string) ( $data['mainEntity'][0][
 	$fail( 'answer text did not round-trip through the JSON-LD (check is vacuous)' );
 }
 echo "ok  faq JSON-LD escapes </script and round-trips the answer\n";
+
+// No references to nodes nobody emits (#webpage / #product); the FAQPage carries its own url instead (#1).
+foreach ( $data['mainEntity'] as $q ) {
+	( isset( $q['isPartOf'] ) || isset( $q['mainEntityOfPage'] ) ) && $fail( 'Question references an external @id (isPartOf/mainEntityOfPage)' );
+}
+array_key_exists( 'url', $data ) || $fail( 'FAQPage has no url' );
+echo "ok  no dangling isPartOf/mainEntityOfPage @id references\n";
+
+// faq_schema_block/schema: null suppresses, an array replaces, and the post is passed (#1).
+$seen = null;
+$null = static function ( $schema, $p ) use ( &$seen ) {
+	$seen = $p;
+	return null;
+};
+add_filter( 'faq_schema_block/schema', $null, 10, 2 );
+ob_start();
+FAQ_Schema_Block::get_instance()->output_schema();
+$suppressed = ob_get_clean();
+remove_filter( 'faq_schema_block/schema', $null, 10 );
+'' === $suppressed || $fail( 'faq_schema_block/schema returning null did not suppress the JSON-LD' );
+$seen instanceof WP_Post || $fail( 'faq_schema_block/schema did not receive the post' );
+$edit = static function ( $schema ) {
+	$schema['inLanguage'] = 'nb-NO';
+	return $schema;
+};
+add_filter( 'faq_schema_block/schema', $edit );
+ob_start();
+FAQ_Schema_Block::get_instance()->output_schema();
+$edited = ob_get_clean();
+remove_filter( 'faq_schema_block/schema', $edit );
+false !== strpos( $edited, '"inLanguage":"nb-NO"' ) || $fail( 'faq_schema_block/schema change not printed' );
+echo "ok  faq_schema_block/schema filter suppresses (null) and edits\n";
 
 // No JSON-LD where no FAQ accordion is in the content (accordion without the marker class), nor off singular views.
 $post = new WP_Post( (object) array( 'ID' => 0, 'post_type' => 'page', 'post_content' => str_replace( 'faq-schema-accordion', 'plain', $content ), 'filter' => 'raw' ) );

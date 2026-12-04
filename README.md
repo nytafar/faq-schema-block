@@ -18,28 +18,17 @@ and dequeues core's accordion stylesheet on those pages so the theme styles them
 ## Technical Details
 
 ### Schema Implementation
-The plugin implements two types of schema relationships:
+One `FAQPage` node per page, with its own `@id` (`<permalink>#faq`) and `url`; each Question has `@id`
+`<permalink>#faq-N`. It references no other node: `#webpage` and `#product` exist only when an SEO plugin or Woo's own
+markup emits them, so linking to them is left to the site (filter below).
 
-1. **Product Pages**:
-```json
-{
-  "@type": "Question",
-  "mainEntityOfPage": {
-    "@type": "Product",
-    "@id": "[product-url]#product"
-  }
-}
-```
+### Filter
+`faq_schema_block/schema` (`array $schema, WP_Post $post`) runs before the JSON-LD is printed. Return `null` to print
+nothing, e.g. when an SEO plugin (Rank Math's FAQ block) already owns the page's FAQPage; return a changed array to add
+links such as `isPartOf` to a WebPage node your site does emit.
 
-2. **Regular Pages**:
-```json
-{
-  "@type": "Question",
-  "isPartOf": {
-    "@type": "WebPage",
-    "@id": "[page-url]#webpage"
-  }
-}
+```php
+add_filter('faq_schema_block/schema', '__return_null'); // an SEO plugin owns FAQPage
 ```
 
 ## Load map

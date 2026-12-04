@@ -299,9 +299,13 @@ class FAQ_Schema_Block
             return;
         }
 
+        $permalink = get_permalink($post);
+
         $schema = array(
             '@context' => 'https://schema.org',
             '@type' => 'FAQPage',
+            '@id' => $permalink . '#faq',
+            'url' => $permalink,
             'mainEntity' => array()
         );
 
@@ -311,33 +315,34 @@ class FAQ_Schema_Block
             $items = array_merge($items, $this->extract_faq_items($accordion));
         }
 
+        // No isPartOf / mainEntityOfPage @id references: the target nodes (#webpage, #product) exist only when an
+        // SEO plugin or Woo's own markup emits them. A site that has them can add the links via the filter below.
         foreach ($items as $index => $item) {
-                $faq_item = array(
-                    '@type' => 'Question',
-                    '@id' => get_permalink() . '#faq-' . ($index + 1),
-                    'name' => $item['question'],
-                    'acceptedAnswer' => array(
-                        '@type' => 'Answer',
-                        'text' => $item['answer']
-                    )
-                );
-
-                if (function_exists('is_product') && is_product()) {
-                    $faq_item['mainEntityOfPage'] = array(
-                        '@type' => 'Product',
-                        '@id' => get_permalink() . '#product'
-                    );
-                } else {
-                    $faq_item['isPartOf'] = array(
-                        '@type' => 'WebPage',
-                        '@id' => get_permalink() . '#webpage'
-                    );
-                }
-
-                $schema['mainEntity'][] = $faq_item;
+            $schema['mainEntity'][] = array(
+                '@type' => 'Question',
+                '@id' => $permalink . '#faq-' . ($index + 1),
+                'name' => $item['question'],
+                'acceptedAnswer' => array(
+                    '@type' => 'Answer',
+                    'text' => $item['answer']
+                )
+            );
         }
 
-        if (!empty($schema['mainEntity'])) {
+        if (empty($schema['mainEntity'])) {
+            return;
+        }
+
+        /**
+         * Filters the FAQPage JSON-LD before it is printed. Return null (or any non-array) to print nothing, e.g. when
+         * an SEO plugin already owns the page's FAQPage.
+         *
+         * @param array|null $schema FAQPage node.
+         * @param WP_Post    $post   The post being viewed.
+         */
+        $schema = apply_filters('faq_schema_block/schema', $schema, $post);
+
+        if (is_array($schema) && !empty($schema['mainEntity'])) {
             echo '<script type="application/ld+json" id="faq-schema-block-json-ld">' . wp_json_encode($schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) . '</script>' . "\n";
         }
     }
