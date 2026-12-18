@@ -2,9 +2,9 @@
 Contributors: lassejellum
 Tags: faq, schema, structured data, accordion, block
 Requires at least: 6.9
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 1.1.1
+Stable tag: 1.2.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -26,6 +26,14 @@ and dequeues core's accordion stylesheet on those pages so the theme styles them
 3. Use in any post, page, or WooCommerce product
 
 == Changelog ==
+
+= 1.2.0 – 2026-12-18 =
+
+**Added**
+* Filter `faq_schema_block/schema` (`$schema, $post`): return null to suppress the FAQPage JSON-LD when an SEO plugin owns it, or edit it. Checked in `tests/check.php` (#1).
+
+**Fixed**
+* Questions no longer point `isPartOf`/`mainEntityOfPage` at `#webpage`/`#product` nodes that nothing on the page emits (validator errors on product pages, where `#product` is a ProductGroup). The FAQPage carries its own `@id` and `url` instead (#1).
 
 = 1.1.1 – 2026-11-19 =
 

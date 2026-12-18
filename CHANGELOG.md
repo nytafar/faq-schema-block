@@ -4,6 +4,8 @@ All notable changes to this plugin are documented here. Format: [Keep a Changelo
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-18
+
 ### Added
 - Filter `faq_schema_block/schema` (`$schema, $post`): return null to suppress the FAQPage JSON-LD when an SEO plugin owns it, or edit it. Checked in `tests/check.php` (#1).
 
