@@ -8,7 +8,7 @@
  * Author URI: https://jellum.net
  * Text Domain: faq-schema-block
  * Requires at least: 6.9
- * Requires PHP: 7.2
+ * Requires PHP: 8.5
  * License: GPL-2.0-or-later
  *
  * @package FAQ_Schema_Block
