@@ -1,126 +1,108 @@
 <?php
 /**
- * Runnable check: the FAQPage JSON-LD must not let answer text close its <script> tag, it appears only on posts
- * that carry the FAQ variation, it references no @id it doesn't emit, the faq_schema_block/schema filter can
- * suppress or edit it, and the editor assets load only in post editors (loading Track 5/6).
+ * Runnable check: what the FAQPage JSON-LD of a page says, when there is none, and where the editor's files load.
  *
  *   sudo -u <siteuser> wp --path=<docroot> eval-file wp-content/plugins/faq-schema-block/tests/check.php
  *
- * Exits non-zero on failure. Uses a fake in-memory post; writes nothing.
+ * Exits non-zero on failure. Fake posts in memory; writes nothing.
  */
+declare(strict_types=1);
 
 PHP_SAPI === 'cli' || exit;
 
-$payload = '&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt; &amp; &lt;!-- x';
-$content = '<!-- wp:accordion {"className":"faq-schema-accordion"} --><div class="wp-block-accordion faq-schema-accordion">'
-	. '<!-- wp:accordion-item --><div class="wp-block-accordion-item">'
-	. '<!-- wp:accordion-heading {"title":"Q?"} /-->'
-	. '<!-- wp:accordion-panel --><div class="wp-block-accordion-panel">'
-	. '<!-- wp:paragraph --><p>' . $payload . '</p><!-- /wp:paragraph -->'
-	. '</div><!-- /wp:accordion-panel -->'
-	. '</div><!-- /wp:accordion-item -->'
-	. '</div><!-- /wp:accordion -->';
+use Kaupang\FaqSchemaBlock\Faq;
 
-global $post, $wp_query;
-$post                   = new WP_Post( (object) array( 'ID' => 0, 'post_type' => 'page', 'post_content' => $content, 'filter' => 'raw' ) );
-$wp_query->is_singular  = true;
+require_once dirname(__DIR__) . '/includes/Faq.php';
 
-ob_start();
-FAQ_Schema_Block::get_instance()->output_schema();
-$out = ob_get_clean();
-
-$fail = function ( $msg ) use ( $out ) {
-	fwrite( STDERR, "FAIL: {$msg}\n{$out}\n" );
-	exit( 1 );
+$GLOBALS['faq_fail'] = 0;
+$check = static function (string $name, bool $ok, mixed $detail = ''): void {
+    $GLOBALS['faq_fail'] += $ok ? 0 : 1;
+    echo ($ok ? '  ok   ' : '  FAIL ') . $name . ($ok || $detail === '' ? '' : ' -- ' . wp_json_encode($detail, JSON_UNESCAPED_UNICODE)) . "\n";
 };
+$item = static fn(string $heading, string $panel): string => '<!-- wp:accordion-item --><div class="wp-block-accordion-item">' . $heading
+    . '<!-- wp:accordion-panel --><div class="wp-block-accordion-panel">' . $panel . '</div><!-- /wp:accordion-panel --></div><!-- /wp:accordion-item -->';
+$heading = static fn(string $title): string => '<!-- wp:accordion-heading --><h3 class="wp-block-accordion-heading"><button type="button" class="wp-block-accordion-heading__toggle">'
+    . '<span class="wp-block-accordion-heading__toggle-title">' . $title . '</span><span class="wp-block-accordion-heading__toggle-icon" aria-hidden="true">+</span></button></h3><!-- /wp:accordion-heading -->';
+$p    = static fn(string $text): string => '<!-- wp:paragraph --><p>' . $text . '</p><!-- /wp:paragraph -->';
+$faq  = static fn(string $items, string $class = 'faq-schema-accordion'): string => '<!-- wp:accordion {"className":"' . $class . '"} --><div class="wp-block-accordion ' . $class . '">' . $items . '</div><!-- /wp:accordion -->';
+$page = static fn(string $content, array $more = []): WP_Post => new WP_Post((object) ($more + ['ID' => 0, 'post_type' => 'page', 'post_status' => 'publish', 'post_password' => '', 'post_content' => $content, 'filter' => 'raw']));
+$pairs = static fn(string $content): array => Faq::pairs(parse_blocks($content));
 
-if ( ! preg_match( '#^<script type="application/ld\+json"[^>]*>(.*)</script>\s*$#s', $out, $m ) ) {
-	$fail( 'no JSON-LD script block emitted' );
-}
-$body = $m[1];
-if ( false !== stripos( $body, '</script' ) || false !== strpos( $body, '<!--' ) ) {
-	$fail( 'JSON-LD body contains a literal </script or <!-- (script breakout)' );
-}
-$data = json_decode( $body, true );
-if ( ! is_array( $data ) || false === strpos( (string) ( $data['mainEntity'][0]['acceptedAnswer']['text'] ?? '' ), '</script><script>alert(1)</script>' ) ) {
-	$fail( 'answer text did not round-trip through the JSON-LD (check is vacuous)' );
-}
-echo "ok  faq JSON-LD escapes </script and round-trips the answer\n";
+echo "questions and answers\n";
+$check('a question is its title without the icon, tags or line breaks, whatever is marked up in it', ($r = $pairs($faq($item($heading("Hva er <strong>ekte <em>kakao</em></strong>\n &amp; <span>hvorfor</span>?"), $p('Svar')))))
+    === [['Hva er ekte kakao & hvorfor?', 'Svar']], $r);
+$check('a title kept in the block\'s attributes counts too', $pairs($faq($item('<!-- wp:accordion-heading {"title":"Q?"} /-->', $p('A')))) === [['Q?', 'A']]);
+$check('two paragraphs do not run into each other', ($r = $pairs($faq($item($heading('Q'), $p('En.') . $p('To.')))))[0][1] === 'En. To.', $r);
+$check('an item without an answer is left out', $pairs($faq($item($heading('Q'), '') . $item($heading('Q2'), $p('A2')))) === [['Q2', 'A2']]);
+$check('inside a group, and two on a page in order', array_column($pairs('<!-- wp:group --><div class="wp-block-group">' . $faq($item($heading('1'), $p('a'))) . '</div><!-- /wp:group -->' . $faq($item($heading('2'), $p('b')))), 0) === ['1', '2']);
+$check('another accordion is no FAQ', $pairs($faq($item($heading('Q'), $p('A')), 'my-faq-schema-accordion-look')) === []);
+$pattern = $page($faq($item($heading('Mønster?'), $p('Ja'))) . '<!-- wp:block {"ref":987654321} /-->', ['ID' => 987654321, 'post_type' => 'wp_block']);
+wp_cache_set(987654321, $pattern, 'posts');
+$check('inside a synced pattern, also one that holds itself', ($r = $pairs('<!-- wp:block {"ref":987654321} /-->')) === [['Mønster?', 'Ja']], $r);
+wp_cache_delete(987654321, 'posts');
 
-// No references to nodes nobody emits (#webpage / #product); the FAQPage carries its own url instead (#1).
-foreach ( $data['mainEntity'] as $q ) {
-	( isset( $q['isPartOf'] ) || isset( $q['mainEntityOfPage'] ) ) && $fail( 'Question references an external @id (isPartOf/mainEntityOfPage)' );
-}
-array_key_exists( 'url', $data ) || $fail( 'FAQPage has no url' );
-echo "ok  no dangling isPartOf/mainEntityOfPage @id references\n";
-
-// faq_schema_block/schema: null suppresses, an array replaces, and the post is passed (#1).
+echo "the page\n";
+$content = $faq($item($heading('Q?'), $p('&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt; &amp; &lt;!-- x')));
+$printed = static function (?WP_Post $on, bool $singular = true): string {
+    global $post, $wp_query;
+    [$had, $was] = [$post, $wp_query->is_singular];
+    $post = $on;
+    $wp_query->is_singular = $singular;
+    ob_start();
+    foreach ($GLOBALS['wp_filter']['wp_head']->callbacks[100] ?? [] as $cb) {
+        if ($cb['function'] instanceof Closure && str_contains((string) (new ReflectionFunction($cb['function']))->getFileName(), 'faq-schema-block')) {
+            $cb['function']();
+        }
+    }
+    [$post, $wp_query->is_singular] = [$had, $was];
+    return (string) ob_get_clean();
+};
+$out  = $printed($page($content));
+$body = preg_match('#^<script type="application/ld\+json"[^>]*>(.*)</script>\s*$#s', $out, $m) ? $m[1] : '';
+$data = json_decode($body, true);
+$check('one FAQPage script, and an answer can neither close it nor open a comment', $body !== '' && stripos($body, '</script') === false && !str_contains($body, '<!--'), $out);
+$check('... and says what was written', ($data['mainEntity'][0]['acceptedAnswer']['text'] ?? '') === '</script><script>alert(1)</script> & <!-- x', $data);
+$check('it names no node that nobody prints, and has its own url', isset($data['url']) && !isset($data['mainEntity'][0]['isPartOf']) && !isset($data['mainEntity'][0]['mainEntityOfPage']));
+$check('nothing without an FAQ, and nothing on a list of posts', $printed($page($p('Hei'))) === '' && $printed($page($content), false) === '' && $printed(null) === '');
+$check('nothing while the page asks for a password', $printed($page($content, ['post_password' => 'hemmelig'])) === '');
+$english = static fn(string $text, WP_Post $post, string $field): string => $field === 'content' ? str_replace('Q?', 'In English?', $text) : $text;
+add_filter('kaupang/languages/text', $english, 10, 3);
+$check('a translated page says its FAQ in its own language', str_contains($printed($page($content)), '"name":"In English?"'));
+remove_filter('kaupang/languages/text', $english);
 $seen = null;
-$null = static function ( $schema, $p ) use ( &$seen ) {
-	$seen = $p;
-	return null;
-};
-add_filter( 'faq_schema_block/schema', $null, 10, 2 );
-ob_start();
-FAQ_Schema_Block::get_instance()->output_schema();
-$suppressed = ob_get_clean();
-remove_filter( 'faq_schema_block/schema', $null, 10 );
-'' === $suppressed || $fail( 'faq_schema_block/schema returning null did not suppress the JSON-LD' );
-$seen instanceof WP_Post || $fail( 'faq_schema_block/schema did not receive the post' );
-$edit = static function ( $schema ) {
-	$schema['inLanguage'] = 'nb-NO';
-	return $schema;
-};
-add_filter( 'faq_schema_block/schema', $edit );
-ob_start();
-FAQ_Schema_Block::get_instance()->output_schema();
-$edited = ob_get_clean();
-remove_filter( 'faq_schema_block/schema', $edit );
-false !== strpos( $edited, '"inLanguage":"nb-NO"' ) || $fail( 'faq_schema_block/schema change not printed' );
-echo "ok  faq_schema_block/schema filter suppresses (null) and edits\n";
+$null = static function (mixed $schema, WP_Post $post) use (&$seen): null { $seen = $post; return null; };
+add_filter('faq_schema_block/schema', $null, 10, 2);
+$check('faq_schema_block/schema: null prints nothing, and it gets the post', $printed($page($content)) === '' && $seen instanceof WP_Post);
+remove_filter('faq_schema_block/schema', $null);
+$edit = static fn(array $schema): array => $schema + ['inLanguage' => 'nb-NO'];
+add_filter('faq_schema_block/schema', $edit);
+$check('... and what it changes is printed', str_contains($printed($page($content)), '"inLanguage":"nb-NO"'));
+remove_filter('faq_schema_block/schema', $edit);
 
-// No JSON-LD where no FAQ accordion is in the content (accordion without the marker class), nor off singular views.
-$post = new WP_Post( (object) array( 'ID' => 0, 'post_type' => 'page', 'post_content' => str_replace( 'faq-schema-accordion', 'plain', $content ), 'filter' => 'raw' ) );
-ob_start();
-FAQ_Schema_Block::get_instance()->output_schema();
-'' === ob_get_clean() || $fail( 'JSON-LD on a post without the FAQ variation' );
-$post                  = new WP_Post( (object) array( 'ID' => 0, 'post_type' => 'page', 'post_content' => $content, 'filter' => 'raw' ) );
-$wp_query->is_singular = false;
-ob_start();
-FAQ_Schema_Block::get_instance()->output_schema();
-'' === ob_get_clean() || $fail( 'JSON-LD on a non-singular view' );
-echo "ok  JSON-LD only on singular posts with the FAQ variation\n";
-
-// Admin precision (Pattern E): no admin_enqueue_scripts callbacks at all; editor assets only on post-editor screens.
-foreach ( $GLOBALS['wp_filter']['admin_enqueue_scripts']->callbacks ?? array() as $cbs ) {
-	foreach ( $cbs as $cb ) {
-		if ( is_array( $cb['function'] ) && $cb['function'][0] instanceof FAQ_Schema_Block ) {
-			$fail( 'admin_enqueue_scripts callback registered (assets would reach every admin screen)' );
-		}
-	}
-}
+echo "the editor\n";
 require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
 require_once ABSPATH . 'wp-admin/includes/screen.php';
-$queued = static function () {
-	return in_array( 'faq-schema-block-editor', wp_scripts()->queue, true ) || in_array( 'faq-schema-block-editor', wp_styles()->queue, true );
+$queued = static function (string $screen): bool {
+    set_current_screen($screen);
+    foreach ($GLOBALS['wp_filter']['enqueue_block_editor_assets']->callbacks ?? [] as $cbs) {
+        foreach ($cbs as $cb) {
+            if ($cb['function'] instanceof Closure && str_contains((string) (new ReflectionFunction($cb['function']))->getFileName(), 'faq-schema-block')) {
+                $cb['function']();
+            }
+        }
+    }
+    return in_array('faq-schema-block-editor', wp_scripts()->queue, true) || in_array('faq-schema-block-editor', wp_styles()->queue, true);
 };
-foreach ( array( 'site-editor', 'widgets', 'index' ) as $foreign ) {
-	set_current_screen( $foreign );
-	FAQ_Schema_Block::get_instance()->enqueue_editor_assets();
-	$queued() && $fail( "editor assets queued on the {$foreign} screen" );
-}
-set_current_screen( 'page' );
-'post' === get_current_screen()->base || $fail( 'test setup: page screen base is ' . get_current_screen()->base );
-FAQ_Schema_Block::get_instance()->enqueue_editor_assets();
-$queued() || $fail( 'editor assets missing in the page editor (check is vacuous)' );
-echo "ok  editor assets only in post editors (not site-editor, widgets, dashboard)\n";
+$check('its files are not in the site editor, among the widgets or on the dashboard', array_filter(['site-editor', 'widgets', 'index'], $queued) === []);
+$check('... but where a page is edited', $queued('page'));
 
-// Storefront load budget (conventions.md §5B).
+echo "what loads\n";
 if (class_exists('WP_CLI') && is_array(WP_CLI::get_runner()->find_command_to_run(['kaupang-assets', 'audit']))) {
-	$audit = WP_CLI::runcommand('kaupang-assets audit --plugins=faq-schema-block --budget', ['return' => 'all', 'exit_error' => false]);
-	echo $audit->stdout . "\n";
-	$audit->return_code === 0 && $audit->stdout !== '' || $fail('kaupang-assets audit --plugins=faq-schema-block --budget exits 0' . ': ' . trim($audit->stderr));
-	echo "ok  kaupang-assets audit --plugins=faq-schema-block --budget exits 0\n";
+    $audit = WP_CLI::runcommand('kaupang-assets audit --plugins=faq-schema-block --budget', ['return' => 'all', 'exit_error' => false]);
+    $check('kaupang-assets audit --plugins=faq-schema-block --budget exits 0', $audit->return_code === 0 && $audit->stdout !== '', $audit->stdout . trim($audit->stderr));
 } else {
-	echo "  skip storefront budget: `wp kaupang-assets audit` is not available here\n";
+    echo "  skip the budget: `wp kaupang-assets audit` is not here\n";
 }
+
+echo $GLOBALS['faq_fail'] === 0 ? "all passed\n" : "{$GLOBALS['faq_fail']} failed\n";
+exit($GLOBALS['faq_fail'] === 0 ? 0 : 1);

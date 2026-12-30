@@ -16,8 +16,9 @@ A variation of WordPress core's Accordion block (`core/accordion`, WordPress 6.9
 transform an existing accordion): each accordion item's heading is a question and its panel is the answer.
 
 On singular pages that contain it, the plugin outputs one schema.org `FAQPage` JSON-LD script in `<head>`, collected from
-every FAQ accordion on the page. The markup is core's own; the plugin only adds the marker class `faq-schema-accordion`,
-and dequeues core's accordion stylesheet on those pages so the theme styles them.
+every FAQ accordion on the page, also inside a synced pattern. It says what the visitor reads: in the page's language when
+Kaupang Languages translates it, and nothing while the page asks for a password. The markup is core's own; the plugin only
+adds the marker class `faq-schema-accordion`. The theme styles it, on top of core's accordion stylesheet.
 
 == Installation ==
 

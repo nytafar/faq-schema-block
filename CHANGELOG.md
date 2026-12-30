@@ -5,7 +5,16 @@ All notable changes to this plugin are documented here. Format: [Keep a Changelo
 ## [Unreleased]
 
 ### Changed
-- Requires PHP 8.5. Every class constant has its type.
+- Requires PHP 8.5.
+- The inside is one namespaced class, `Kaupang\FaqSchemaBlock\Faq`, loaded only where a page may have an FAQ.
+
+### Fixed
+- A password-protected page no longer shows its answers in the source.
+- A translated page gives its FAQ in its own language.
+- An FAQ inside a synced pattern is found, and two paragraphs in an answer no longer run into each other.
+
+### Removed
+- The attempt to take away core's accordion stylesheet. It never worked, and the page looks as it did.
 
 ## [1.2.0] - 2026-12-18
 

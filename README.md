@@ -6,8 +6,9 @@ A variation of WordPress core's Accordion block (`core/accordion`, WordPress 6.9
 transform an existing accordion): each accordion item's heading is a question and its panel is the answer.
 
 On singular pages that contain it, the plugin outputs one schema.org `FAQPage` JSON-LD script in `<head>`, collected from
-every FAQ accordion on the page. The markup is core's own; the plugin only adds the marker class `faq-schema-accordion`,
-and dequeues core's accordion stylesheet on those pages so the theme styles them.
+every FAQ accordion on the page, also inside a synced pattern. It says what the visitor reads: in the page's language when
+Kaupang Languages translates it, and nothing while the page asks for a password. The markup is core's own; the plugin only
+adds the marker class `faq-schema-accordion`. The theme styles it, on top of core's accordion stylesheet.
 
 ## Installation
 
@@ -33,11 +34,11 @@ add_filter('faq_schema_block/schema', '__return_null'); // an SEO plugin owns FA
 
 ## Load map
 
-One file, no options, no front-end assets of its own.
+No options, no front-end assets of its own.
 
 | Context | Files | Assets | Autoloaded options |
 |---|---|---|---|
-| Any guest page | main file (1) | none. On a singular post whose content has the FAQ variation it prints the FAQPage JSON-LD in `<head>` and dequeues core's `wp-block-accordion` style | none |
+| Any guest page | main file (1); `includes/Faq.php` too on a singular post whose content has the FAQ variation or a synced pattern | none; the FAQPage JSON-LD in `<head>` where there is an FAQ | none |
 | Post editor (screen base `post`, any post type) | main file | `faq-schema-block-editor` script + style (registers the variation) | none |
 | Site editor, widgets, other admin screens | main file | none: the JSON-LD is built from post content only, so the variation isn't offered in templates | none |
 

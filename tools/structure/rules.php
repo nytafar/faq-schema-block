@@ -5,7 +5,7 @@
 
 return [
     'ns'             => 'Kaupang\\FaqSchemaBlock\\',
-    'scope'          => ['faq-schema-block.php'],
+    'scope'          => ['faq-schema-block.php', 'includes'],
     'sql_homes'      => [],
     'error_log_home' => [],
 ];
